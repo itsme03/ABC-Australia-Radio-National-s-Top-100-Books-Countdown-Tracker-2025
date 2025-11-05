@@ -1,0 +1,449 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ABC Australia Radio National's Top 100 Books Countdown Tracker</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter font -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8f8f8;
+        }
+        .book-cover {
+            width: 80px;
+            height: 120px;
+            object-fit: cover;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-6 md:p-10">
+
+    <!-- Header and Scorecard -->
+    <header class="mb-8 p-4 bg-white shadow-xl rounded-xl sticky top-0 z-10 border-t-4 border-indigo-600">
+        <h1 class="text-3xl font-extrabold text-gray-900 mb-2">ABC Top 100 Books List</h1>
+        <p class="text-gray-600 mb-4">Track your reading progress and share your list!</p>
+
+        <div id="scorecard" class="flex flex-col sm:flex-row gap-4 justify-between items-center text-center">
+            <div class="p-3 bg-green-50 rounded-lg w-full sm:w-auto flex-1 border border-green-200">
+                <div class="text-2xl font-bold text-green-700" id="read-count">0</div>
+                <div class="text-sm text-green-600">Books Read</div>
+            </div>
+            <div class="p-3 bg-blue-50 rounded-lg w-full sm:w-auto flex-1 border border-blue-200">
+                <div class="text-2xl font-bold text-blue-700" id="wants-to-read-count">0</div>
+                <div class="text-sm text-blue-600">Books To Read</div>
+            </div>
+            <button onclick="shareProgress()" class="mt-4 sm:mt-0 px-6 py-2 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 transition duration-150 shadow-md">
+                Share Progress
+            </button>
+        </div>
+        <p id="auth-status" class="text-xs mt-2 text-center text-gray-500">Your data is saved locally in your browser</p>
+    </header>
+
+    <!-- Book List Container -->
+    <main id="book-list" class="grid grid-cols-1 gap-6"></main>
+
+    <!-- Share Modal (Custom Message Box) -->
+    <div id="share-modal" class="fixed inset-0 bg-gray-600 bg-opacity-75 hidden items-center justify-center z-50">
+        <div class="bg-white p-6 rounded-xl shadow-2xl max-w-lg w-11/12">
+            <h3 class="text-xl font-bold mb-4 text-indigo-600">Share Your Progress!</h3>
+            <p class="mb-3 text-gray-700">Copy the text below to share your reading progress!</p>
+            <textarea id="share-text-output" rows="10" readonly class="w-full p-3 border rounded-lg bg-gray-50 text-sm focus:ring-indigo-500 focus:border-indigo-500"></textarea>
+            <div class="mt-4 flex justify-end gap-3">
+                <button onclick="copyToClipboard()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">Copy to Clipboard</button>
+                <button onclick="closeModal()" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Application State ---
+        let userSelections = {}; // Key: bookRank (string), Value: { hasRead: boolean, wantsToRead: boolean }
+        let bookData = []; // Full list of books
+
+        // --- CSV Data (Full list of ABC Top 100 Books, updated with Amazon AU Ratings) ---
+        const csvData = `ABC Australia Radio National's Top 100 Books Countdown,,,,
+,,,,
+Book Rank,Book Title,Book Author,Book Blurb,Book Cover,Book Rating (Amazon AU)
+1,Boy Swallows Universe,Trent Dalton,"A story of a Brisbane boy navigating a difficult life—including a missing father, a mute brother, a drug dealer stepfather, and a mother in jail—who follows his heart and an imaginary telephone line to stay hopeful.",https://pictures.abebooks.com/isbn/9780062898111-us-300.jpg,4.6
+2,The Book Thief,Markus Zusak,"A young girl named Liesel Meminger living in Nazi Germany finds solace and escapes the horrors of war by stealing books and sharing them with others, narrated by Death.",https://pictures.abebooks.com/isbn/9781784162122-us-300.jpg,4.7
+3,A Gentleman in Moscow,Amor Towles,"Count Alexander Rostov is sentenced to house arrest in a luxury hotel in 1922 Russia, where he observes the next four decades of tumultuous Russian history from his unique vantage point.",https://pictures.abebooks.com/isbn/9780143110439-us-300.jpg,4.5
+4,All the Light We Cannot See,Anthony Doerr,"The lives of a blind French girl and a German orphan boy, whose paths ultimately cross in occupied France, intertwine amid the devastation of World War II.",https://pictures.abebooks.com/isbn/9781476746586-us-300.jpg,4.6
+5,Lessons in Chemistry,Bonnie Garmus,"Set in the 1950s, chemist Elizabeth Zott is forced to put her dreams on hold after an unexpected pregnancy, only to find herself starring as the host of a revolutionary cooking show.",https://pictures.abebooks.com/isbn/9781804990926-us-300.jpg,4.5
+6,Burial Rites,Hannah Kent,"In 1829 Iceland, Agnes Magnusdottir, the last woman condemned to death, is sent to an appointed farm to await her execution, where she gradually reveals her tragic life story to those meant to guard her.",https://pictures.abebooks.com/isbn/9781447233169-us-300.jpg,4.5
+7,The Dictionary of Lost Words,Pip Williams,"Set during the creation of the Oxford English Dictionary, a girl named Esme collects words discarded by the male lexicographers, revealing the untold lives of women.",https://pictures.abebooks.com/isbn/9781984820747-us-300.jpg,4.6
+8,Demon Copperhead,Barbara Kingsolver,"A modern retelling of Charles Dickens' David Copperfield, set in the mountains of southern Appalachia, following a boy navigating poverty, the foster system, and the opioid crisis.",https://pictures.abebooks.com/isbn/9780063251922-us-300.jpg,4.5
+9,A Little Life,Hanya Yanagihara,"Follows four college friends as they move to New York, focusing intensely on Jude, a talented lawyer burdened by an unspeakable, traumatic past, exploring the limits of friendship and endurance.",https://pictures.abebooks.com/isbn/9780804172707-us-300.jpg,4.4
+10,Wolf Hall,Hilary Mantel,"A fictional biography of Thomas Cromwell, a blacksmith's son who rises to become the powerful chief minister to King Henry VIII, navigating the treacherous world of court politics in 16th-century England.",https://pictures.abebooks.com/isbn/9780008381691-us-300.jpg,4.6
+11,Small Things Like These,Claire Keegan,"In 1985 Ireland, a coal merchant discovers troubling secrets at the local convent's laundry, forcing him to confront uncomfortable truths in his community and within himself.",https://pictures.abebooks.com/isbn/9780571368709-us-300.jpg,4.3
+12,Where the Crawdads Sing,Delia Owens,"A mysterious girl named Kya, who grew up alone in the marshlands of North Carolina, becomes the prime suspect in a murder investigation.",https://pictures.abebooks.com/isbn/9780735219090-us-300.jpg,4.5
+13,The Narrow Road to the Deep North,Richard Flanagan,"An Australian surgeon and prisoner-of-war on the Burma Railway reflects on his life, love, and the devastating impact of war on those who survived and those who did not.",https://pictures.abebooks.com/isbn/9780804171472-us-300.jpg,4.2
+14,Eleanor Oliphant Is Completely Fine,Gail Honeyman,"An emotionally guarded woman, whose structured life is upended by a chance encounter, learns to navigate the complexities of friendship and love.",https://pictures.abebooks.com/isbn/9780008172145-us-300.jpg,4.5
+15,Year of Wonders,Geraldine Brooks,"Based on a true event, a young housemaid in a 17th-century English village narrates how the community voluntarily quarantines itself to contain the plague, sacrificing their lives for the greater good.",https://pictures.abebooks.com/isbn/9781101079188-us-300.jpg,4.5
+16,Still Life,Sarah Winman,"Set in Florence and London, this novel follows a young English soldier who is rescued by an unlikely group of people in 1944, and the beautiful connections that follow.",https://pictures.abebooks.com/isbn/9780008283377-us-300.jpg,4.5
+17,Wifedom,Anna Funder,"Anna Funder uses the life and writing of George Orwell to explore the hidden story of his first wife, Eileen O'Shaughnessy, revealing the often-unacknowledged intellectual labour of women behind great men.",https://pictures.abebooks.com/isbn/9780593320686-us-300.jpg,4.1
+18,Dark Emu,Bruce Pascoe,"A non-fiction book that challenges the notion of pre-colonial Aboriginal Australians as solely hunter-gatherers, presenting evidence of farming, architecture, and advanced social structures.",https://pictures.abebooks.com/isbn/9781922142436-us-300.jpg,4.4
+19,The Road,Cormac McCarthy,"In a post-apocalyptic world, a father and his young son travel south toward the coast, carrying a desperate hope and struggling to survive against a backdrop of bleakness and moral decay.",https://pictures.abebooks.com/isbn/9780307387899-us-300.jpg,4.3
+20,The Secret River,Kate Grenville,"William Thornhill, deported to Australia in the early 19th century, settles on the Hawkesbury River, where his desire for land puts him on a collision course with the Aboriginal people already living there.",https://pictures.abebooks.com/isbn/9781841959146-us-300.jpg,4.4
+21,Atonement,Ian McEwan,"A novel that explores the themes of class, war, and the power of fiction through a mistake made by a thirteen-year-old girl in 1935.",https://pictures.abebooks.com/isbn/9780099507383-us-300.jpg,4.4
+22,The Kite Runner,Khaled Hosseini,"The story of a young boy, Amir, and his loyal friend Hassan, set against the backdrop of Afghanistan's tumultuous history, focusing on themes of betrayal and redemption.",https://pictures.abebooks.com/isbn/9781594480003-us-300.jpg,4.6
+23,Tomorrow, and Tomorrow, and Tomorrow,Gabrielle Zevin,"The story of two childhood friends, Sam and Sadie, who reunite years later to create a hugely successful video game, exploring themes of love, grief, and creativity.",https://pictures.abebooks.com/isbn/9780593321281-us-300.jpg,4.6
+24,Jasper Jones,Craig Silvey,"Charlie Bucktin, a young, intellectual boy in a small Western Australian town in the 1960s, is enlisted by the outcast mixed-race boy Jasper Jones to solve a shocking local mystery.",https://pictures.abebooks.com/isbn/9788432296956-us-300.jpg,4.5
+25,Honeybee,Craig Silvey,"Sam, a sensitive 14-year-old in a struggling family, navigates complex issues of identity, gender, and belonging in a gritty, yet tender, coming-of-age story set in Western Australia.",https://pictures.abebooks.com/isbn/9781760877224-us-300.jpg,4.5
+26,The Hunger Games,Suzanne Collins,"In a dystopian future, two teenagers from each of the twelve districts are forced to compete in a televised fight to the death as a means of political control by the ruling Capitol.",https://pictures.abebooks.com/isbn/9781339030609-us-300.jpg,4.3
+27,My Brilliant Friend,Elena Ferrante,"The first novel in the Neapolitan Quartet, it traces the intense, lifelong, and complex friendship between Elena Greco and Raffaella Cerullo from their childhood in a poor, violent neighbourhood in Naples.",https://pictures.abebooks.com/isbn/9781609450786-us-300.jpg,4.2
+28,The Dry,Jane Harper,"Federal agent Aaron Falk returns to his drought-stricken hometown for a funeral, only to be drawn into investigating a decade-old mystery and a new murder.",https://pictures.abebooks.com/isbn/9781250105608-us-300.jpg,4.4
+29,Lola in the Mirror,Trent Dalton,"A young woman and her mother are hiding from the police and sleeping in a car, prompting the woman to create an imaginary world and a life-changing connection with a famous artist to survive.",https://pictures.abebooks.com/isbn/9780063414747-us-300.jpg,4.6
+30,Stasiland,Anna Funder,"A non-fiction account exploring the chilling legacy of the Stasi—East Germany's secret police—through interviews with both former operatives and the people whose lives they controlled.",https://pictures.abebooks.com/isbn/9781877008917-us-300.jpg,4.2
+31,The Goldfinch,Donna Tartt,"After losing his mother in a bombing at the Metropolitan Museum of Art, a boy steals a priceless painting and enters a life of secrets and dangerous choices.",https://pictures.abebooks.com/isbn/9780316055437-us-300.jpg,4.4
+32,Normal People,Sally Rooney,"The intricate and evolving relationship between two teenagers, Marianne and Connell, as they navigate class differences, love, and growth from high school to university.",https://pictures.abebooks.com/isbn/9781984822185-us-300.jpg,4.4
+33,Pachinko,Min Jin Lee,"A sweeping saga following four generations of a Korean family who immigrate to Japan, facing poverty, discrimination, and the struggle for identity.",https://pictures.abebooks.com/isbn/9781455563937-us-300.jpg,4.7
+34,Never Let Me Go,Kazuo Ishiguro,"Three friends growing up in a seemingly idyllic English boarding school discover a dark, unsettling truth about their destiny as they navigate love, loss, and the nature of humanity.",https://pictures.abebooks.com/isbn/9781400078776-us-300.jpg,4.4
+35,Olive Kitteridge,Elizabeth Strout,"A collection of interconnected short stories centred on Olive Kitteridge, a retired, often cantankerous but deeply insightful math teacher in a coastal Maine town.",https://pictures.abebooks.com/isbn/9781471149047-us-300.jpg,4.2
+36,The Thursday Murder Club,Richard Osman,"Four eccentric friends in a peaceful retirement village meet weekly to discuss unsolved cold cases, until a real murder takes place on their doorstep, pulling them into a live investigation.",https://pictures.abebooks.com/isbn/9781984880987-us-300.jpg,4.2
+37,The Slap,Christos Tsiolkas,"At a backyard barbecue in suburban Melbourne, a man slaps a child who is not his own, and the novel explores the ripple effects of this single act through the perspectives of eight different characters.",https://pictures.abebooks.com/isbn/9780143117148-us-300.jpg,4.2
+38,Breath,Tim Winton,"Two teenage boys, hungry for adrenaline and experience, fall under the spell of an older surf guru in a remote Australian town, confronting danger, exhilaration, and their own mortality.",https://pictures.abebooks.com/isbn/9780330455725-us-300.jpg,4.3
+39,Hamnet,Maggie O'Farrell,"A fictionalized account of the life of William Shakespeare's wife, Agnes Hathaway, focusing on the death of their son, Hamnet, and its potential influence on 'Hamlet'.",https://pictures.abebooks.com/isbn/9781984898876-us-300.jpg,4.3
+40,Dirt Music,Tim Winton,"Luther Fox, a poacher, falls into a passionate and illicit relationship with Georgie Jutland, a restless, unhappy woman, leading them on a desperate journey across the remote landscapes of Western Australia.",https://pictures.abebooks.com/isbn/9780743228480-us-300.jpg,4.2
+41,Shuggie Bain,Douglas Stuart,"Set in 1980s Glasgow, this novel is the heartbreaking story of a young boy's devotion to his mother, Agnes, who is descending into the crippling depths of alcoholism and poverty.",https://pictures.abebooks.com/isbn/9781432892524-us-300.jpg,4.2
+42,A Man Called Ove,Fredrik Backman,"Ove is a grumpy yet lovable widower who rigidly adheres to his routines, until a young family moves in next door and begins to melt the ice around his heart, revealing a life full of love and tragedy.",https://pictures.abebooks.com/isbn/9781476738024-us-300.jpg,4.2
+43,All That I Am,Anna Funder,"In 1930s Berlin, a young German woman risks her life to expose Hitler's rise to power, and decades later, as an elderly woman in Sydney, she relives the dangerous political and personal betrayals of her past.",https://pictures.abebooks.com/isbn/9780062077578-us-300.jpg,4.2
+44,Limberlost,Robbie Arnott,"Against the backdrop of Tasmania's rugged landscape during WWII, Ned hunts rabbits to save money for a boat, finding solace and purpose in the wild while his brothers are away at war.",https://pictures.abebooks.com/isbn/9781838956813-us-300.jpg,4.2
+45,The Time Traveler's Wife,Audrey Niffenegger,"A love story between Henry, a man with a rare genetic disorder causing him to involuntarily time travel, and Clare, the artist who must cope with his sudden, unpredictable disappearances and returns.",https://pictures.abebooks.com/isbn/9780156029438-us-300.jpg,4.2
+46,Horse,Geraldine Brooks,"Inspired by the true story of a 19th-century champion racehorse, this novel explores the history of race, science, and privilege, connecting an enslaved groom in the past to an art historian in the present.",https://pictures.abebooks.com/isbn/9780399562969-us-300.jpg,4.2
+47,Harry Potter and the Goblet of Fire,JK Rowling,"Harry Potter is mysteriously entered into the Triwizard Tournament, a dangerous magical contest between three wizarding schools, facing dark magic and the return of Lord Voldemort.",https://pictures.abebooks.com/isbn/9781551925158-us-300.jpg,4.2
+48,Life of Pi,Yann Martel,"A young man, Pi Patel, survives a shipwreck in the Pacific Ocean and finds himself on a lifeboat with a Bengal tiger named Richard Parker, forming an unlikely and terrifying bond.",https://pictures.abebooks.com/isbn/9780156027328-us-300.jpg,4.2
+49,A Thousand Splendid Suns,Khaled Hosseini,"The story of two women, Mariam and Laila, from different generations, whose lives are brought together by marriage to the same cruel man in war-torn Afghanistan, forging a powerful, unexpected bond of sisterhood.",https://pictures.abebooks.com/isbn/9781847371164-us-300.jpg,4.5
+50,The Lovely Bones,Alice Sebold,"After being murdered, 14-year-old Susie Salmon narrates from her personal heaven, watching over her family as they grieve and try to solve her murder, and witnessing her killer go free.",https://pictures.abebooks.com/isbn/9780330511742-us-300.jpg,4.2
+51,The Seven Husbands of Evelyn Hugo,Taylor Jenkins Reid,"A reclusive Hollywood movie icon, Evelyn Hugo, decides to tell the true story of her glamorous and scandalous life, revealing the real loves and ambitions that defined her.",https://pictures.abebooks.com/isbn/9781508236627-us-300.jpg,4.5
+52,The Girl with the Dragon Tattoo,Stieg Larsson,"A disgraced journalist teams up with a tattooed, anti-social computer hacker to investigate the forty-year-old disappearance of a wealthy man's niece.",https://pictures.abebooks.com/isbn/9780307269751-us-300.jpg,4.3
+53,Prophet Song,Paul Lynch,"In a near-future Ireland spiralling into totalitarianism, a scientist and mother of four struggles to protect her family as her country collapses into war and her husband is taken away by the secret police.",https://pictures.abebooks.com/isbn/9780802163011-us-300.jpg,4.3
+54,The Rosie Project,Graeme Simsion,"A brilliant but socially inept genetics professor devises a scientifically sound survey to find the perfect wife, but his plans are thrown into chaos by a spontaneous and unconventional woman named Rosie.",https://pictures.abebooks.com/isbn/9781476729091-us-300.jpg,4.3
+55,Girl Woman Other,Bernardine Evaristo,"A novel following the lives of twelve predominantly Black British women of different ages, classes, and sexualities, whose stories intersect and weave together across decades.",https://pictures.abebooks.com/isbn/9780802156990-us-300.jpg,4.1
+56,The No. 1 Ladies' Detective Agency,Alexander McCall Smith,"Mma Precious Ramotswe opens Botswana's first and only female-run detective agency, solving cases with a keen understanding of human nature and a gentle, philosophical approach.",https://pictures.abebooks.com/isbn/9781400034772-us-300.jpg,4.1
+57,Sapiens: A Brief History of Humankind,Yuval Noah Harari,"A non-fiction exploration of the history of Homo sapiens, from the evolution of archaic human species in the Stone Age up to the twenty-first century.",https://pictures.abebooks.com/isbn/9780099590088-us-300.jpg,4.7
+58,James,Percival Everett,"A retelling of The Adventures of Huckleberry Finn from the perspective of the runaway slave, Jim, giving him agency, intellect, and a complex inner life as he searches for freedom.",https://pictures.abebooks.com/isbn/9780385550369-us-300.jpg,4.1
+59,The Curious Incident of the Dog in the Night-Time,Mark Haddon,"Christopher Boone, a 15-year-old boy with a unique perspective on the world, investigates the suspicious death of his neighbour's dog, leading him on a journey that unravels secrets about his own family.",https://pictures.abebooks.com/isbn/9781101911617-us-300.jpg,4.1
+60,The Song of Achilles,Madeline Miller,"A retelling of the legend of the Greek hero Achilles and his bond with Patroclus, following their intense friendship and tragic involvement in the Trojan War.",https://pictures.abebooks.com/isbn/9780753189603-us-300.jpg,4.1
+61,Joe Cinque's Consolation,Helen Garner,"A non-fiction account of the trial of Anu Singh, who murdered her boyfriend, Joe Cinque, in Canberra, and the complex question of moral responsibility for those who knew her plan but did nothing.",https://pictures.abebooks.com/isbn/9780330421782-us-300.jpg,4.1
+62,The Covenant of Water,Abraham Verghese,"A sprawling, multi-generational saga set in South India, following a family that suffers a mysterious series of drownings, forcing them to confront the burdens of their past and their inherited fate.",https://pictures.abebooks.com/isbn/9780802162182-us-300.jpg,4.2
+63,We Need to Talk about Kevin,Lionel Shriver,"A mother recounts her life before and after her teenage son, Kevin, commits a horrific school massacre, grappling with guilt, her relationship with him, and the nature of evil.",https://pictures.abebooks.com/isbn/9780062119049-us-300.jpg,4.6
+64,Bel Canto,Ann Patchett,"A famed American opera soprano is held hostage along with a group of international dignitaries at a lavish birthday party in South America, leading to unexpected bonds and transformations among captors and captives.",https://pictures.abebooks.com/isbn/9781841155838-us-300.jpg,4.2
+65,Question 7,Richard Flanagan,"Part memoir and part history, this book explores the powerful connections between personal life, ancestral history, and catastrophic global events, particularly through the lens of the author's parents' lives.",https://pictures.abebooks.com/isbn/978-0593802335-us-300.jpg,4.1
+66,The Tattooist of Auschwitz,Heather Morris,"Based on a true story, a Slovakian Jew named Lale is forced to work as a tattooist in the Auschwitz concentration camp, where he meets and falls in love with Gita.",https://pictures.abebooks.com/isbn/9780062877000-us-300.jpg,4.6
+67,Circe,Madeline Miller,"The story of the Greek goddess Circe, exiled to a solitary island for her powers, who hones her witchcraft, encounters famous figures from mythology, and ultimately chooses her own destiny.",https://pictures.abebooks.com/isbn/9780316556347-us-300.jpg,4.6
+68,Educated,Tara Westover,"A memoir of a woman who was raised by survivalist parents in the Idaho mountains and didn't step into a classroom until she was seventeen, charting her journey to earn a PhD from Cambridge University.",https://pictures.abebooks.com/isbn/9781987146127-us-300.jpg,4.7
+69,The Midnight Library,Matt Haig,"Nora Seed is given a chance to undo her regrets by exploring an infinite library between life and death, where every book offers a different path her life could have taken.",https://pictures.abebooks.com/isbn/9781838852870-us-300.jpg,4.5
+70,Station Eleven,Emily St John Mandel,"This novel follows the lives of a travelling Shakespearean troupe and others as they navigate a post-apocalyptic world ravaged by a deadly pandemic.",https://pictures.abebooks.com/isbn/9781529083415-us-300.jpg,4.3
+71,The Bee Sting,Paul Murray,"A dark comedy and family saga centred on the Barnes family, whose seemingly perfect lives are rapidly disintegrating, revealing hidden desires, secrets, and the absurdity of modern life.",https://pictures.abebooks.com/isbn/9780374600303-us-300.jpg,4.3
+72,The Guernsey Literary and Potato Peel Pie Society,Mary Ann Schaffer & Annie Barrows,"In the aftermath of WWII, a London writer begins corresponding with residents of Guernsey, learning about their life under German occupation and the extraordinary book club they created.",https://pictures.abebooks.com/isbn/9780385340991-us-300.jpg,4.0
+73,The Happiest Man on Earth,Eddie Jaku,"In this powerful memoir, Holocaust survivor Eddie Jaku shares his story of unimaginable loss, resilience, and a life dedicated to a simple but profound message: choosing happiness.",https://pictures.abebooks.com/isbn/9781529066364-us-300.jpg,4.2
+74,The Overstory,Richard Powers,"A sweeping, interconnected novel about nine strangers whose lives are brought together by the urgent need to protect the world's ancient forests, showcasing the complex intelligence of trees.",https://pictures.abebooks.com/isbn/9780393356687-us-300.jpg,4.0
+75,The Happiest Refugee,Anh Do,"The inspiring and hilarious memoir of a Vietnamese refugee's journey to Australia, detailing his family's incredible escape and his path to becoming a successful comedian.",https://pictures.abebooks.com/isbn/9781459616059-us-300.jpg,4.8
+76,Where is the Green Sheep?,Mem Fox & Judy Horacek,"A beloved picture book that takes young readers on a rhythmic and rhyming search for the elusive green sheep across various landscapes and situations.",https://pictures.abebooks.com/isbn/0670041491-us-300.jpg,4.2
+77,Life After Life,Kate Atkinson,"Ursula Todd is born and dies repeatedly in the 20th century. As she is reborn, she has the chance to live her life differently, asking deep questions about destiny, free will, and historical turning points.",https://pictures.abebooks.com/isbn/9780316176491-us-300.jpg,4.2
+78,The Women,Kristin Hannah,"A historical novel following a young woman who volunteers as a nurse in Vietnam, exploring the trauma, camaraderie, and struggle for recognition faced by the women who served in the war.",https://pictures.abebooks.com/isbn/9781035005697-us-300.jpg,4.2
+79,Brooklyn,Colm Tóibín,"Eilis Lacey leaves her small Irish town for 1950s Brooklyn, where she finds work and love, forcing her to choose between two countries and two very different futures when a family tragedy calls her home.",https://pictures.abebooks.com/isbn/9781501106477-us-300.jpg,4.2
+80,A Short History of Nearly Everything,Bill Bryson,"Bryson attempts to explain everything that has occurred from the Big Bang to the rise of civilisation in a highly readable, witty, and engaging popular science book.",https://pictures.abebooks.com/isbn/9780767908177-us-300.jpg,4.2
+81,Too Much Lip,Melissa Lucashenko,"Set in the Bundjalung nation of northern New South Wales, this novel tells the story of an Aboriginal woman returning home to her fractured family, blending wry humour with unflinching social commentary.",https://pictures.abebooks.com/isbn/9780063032545-us-300.jpg,4.4
+82,Carpentaria,Alexis Wright,"An epic, richly symbolic novel exploring the mythic and contemporary lives of the Aboriginal community living in a fictional town on the Gulf of Carpentaria, addressing issues of justice, land, and cultural endurance.",https://pictures.abebooks.com/isbn/9781845299484-us-300.jpg,4.3
+83,The Lost Flowers of Alice Hart,Holly Ringland,"After a tragic fire, nine old Alice Hart is raised by her grandmother on a flower farm, where she learns to communicate her feelings through the language of native Australian flora.",https://pictures.abebooks.com/isbn/9781487005221-us-300.jpg,4.1
+84,Stone Yard Devotional,Charlotte Wood,"A meditative and moving novel about a woman who leaves her old life to join a remote religious community in the Australian countryside, seeking refuge and self.",https://pictures.abebooks.com/isbn/9781399724340-us-300.jpg,4.4
+85,Chai Time at Cinnamon Gardens,Shankari Chandran,"Set in a nursing home in Sydney, this book explores themes of community, trauma, and identity as a former resident's secret past comes to light, challenging the home's peace.",https://pictures.abebooks.com/isbn/9781038757166-us-300.jpg,4.0
+86,Cloud Atlas,David Mitchell,"A complex and ambitious novel structured as a set of nested stories, spanning centuries and genres, all interconnected by recurring themes and a rotating cast of souls.",https://pictures.abebooks.com/isbn/9780340833209-us-300.jpg,4.3
+87,Fourth Wing,Rebecca Yarros,"A high-fantasy novel where a fragile young woman is forced by her general mother to join a brutal, dragon-riding war college, where failure means death.",https://pictures.abebooks.com/isbn/9780349437019-us-300.jpg,4.1
+88,This House of Grief,Helen Garner,"A gripping true-crime narrative that focuses on the trial of Robert Farquharson, who was accused of driving his car into a dam, drowning his three sons, presenting a haunting study of justice and tragedy.",https://pictures.abebooks.com/isbn/9781922079206-us-300.jpg,4.1
+89,People of the Book,Geraldine Brooks,"A conservation expert follows the history of a rare illuminated manuscript—the Sarajevo Haggadah—from its origins to its near destruction, discovering the stories of the people who protected it across centuries.",https://pictures.abebooks.com/isbn/9780143115007-us-300.jpg,4.3
+90,This Is Going to Hurt: Secret Diaries of a Junior Doctor,Adam Kay,"A laugh loud and sometimes heartbreaking collection of diary entries detailing the brutal and often bizarre realities of life as a junior doctor in the British NHS.",https://pictures.abebooks.com/isbn/9781509858637-us-300.jpg,4.2
+91,The Bookbinder of Jericho,Pip Williams,"Set against the backdrop of WWI, this novel follows Peggy, who works in the bindery at the Oxford University Press, and explores the role of women and the value of knowledge in a changing world.",https://pictures.abebooks.com/isbn/9780593600443-us-300.jpg,4.2
+92,Gone Girl,Gillian Flynn,"A dark psychological thriller about the disappearance of Amy Dunne on her fifth wedding anniversary, and the media frenzy surrounding her seemingly perfect husband, Nick, as secrets of their marriage are revealed.",https://pictures.abebooks.com/isbn/9780307588364-us-300.jpg,4.2
+93,Project Hail Mary,Andy Weir,"A lone astronaut wakes up on a space mission with amnesia, slowly piecing together the objective of his voyage: a desperate, last-ditch effort to save humanity from an extinction-level event.",https://pictures.abebooks.com/isbn/9780593135228-us-300.jpg,4.2
+94,Lincoln in the Bardo,George Saunders,"A deeply experimental and moving novel set in a graveyard where President Abraham Lincoln is visiting the tomb of his recently deceased son, where the dead inhabit a transitional, ghostly space called the Bardo.",https://pictures.abebooks.com/isbn/9780812985405-us-300.jpg,4.2
+95,Piranesi,Susanna Clarke,"The narrator, Piranesi, lives in a vast, labyrinthine House of endless halls, statues, and oceans, charting its hidden secrets and slowly uncovering the truth about himself and the one other person he knows.",https://pictures.abebooks.com/isbn/9788417918484-us-300.jpg,4.3
+96,Tom Lake,Ann Patchett,"During the COVID-19 pandemic, a mother recounts the story of her youthful summer as an actress to her three adult daughters, exploring the complexities of marriage, family, and the paths not taken.",https://pictures.abebooks.com/isbn/9780063327528-us-300.jpg,4.5
+97,True History of the Kelly Gang,Peter Carey,"Presented as an autobiography by the notorious bushranger Ned Kelly, this historical fiction novel reimagines the life and exploits of the folk hero through his own raw and emotional voice",https://pictures.abebooks.com/isbn/9780679311270-us-300.jpg,4.5
+98,The Heart's Invisible Furies,John Boyne,"This epic novel chronicles the life of Cyril Avery, who spends his life trying to discover his identity and place in the world after being given up for adoption in 1940s Ireland",https://pictures.abebooks.com/isbn/9781524760793-us-300.jpg,4.6 
+99,Middlesex,Jeffrey Eugenides,"A multi-generational American family, whose journey from a small village to Detroit culminates in the discovery of a family secret and the narrator's unique identity",https://pictures.abebooks.com/isbn/9783499238109-us-300.jpg,4.3
+100 , Big Little Lies,Liane Moriarty,"A dark, witty, and suspenseful novel about three mothers in a wealthy beachside community whose seemingly perfect lives unravel into a tale of secrets and murder.",https://pictures.abebooks.com/isbn/9780399167065-us-300.jpg,4.5`;
+
+        /**
+         * Converts AbeBooks URL to Open Library URL by extracting ISBN
+         */
+        const convertToOpenLibrary = (url) => {
+            const match = url.match(/isbn\/(\d+)/);
+            if (match && match[1]) {
+                return `https://covers.openlibrary.org/b/isbn/${match[1]}-L.jpg`;
+            }
+            return 'https://placehold.co/80x120/E5E7EB/4B5563?text=No+Cover';
+        };
+
+        /**
+         * Parses the raw CSV string into an array of book objects.
+         */
+        const parseCSV = (csv) => {
+            const lines = csv.split('\n').map(line => line.trim()).filter(line => line.length > 0);
+            if (lines.length < 3) return [];
+
+            const headerLine = lines[2];
+            const dataLines = lines.slice(3);
+            const headers = headerLine.split(',').map(h => h.trim());
+
+            const books = [];
+            dataLines.forEach(line => {
+                const values = line.match(/(".*?"|[^,]+)(?=\s*,|\s*$)/g);
+                if (!values) return;
+                
+                const cleanValues = values.map(val => val.trim().replace(/^"|"$/g, ''));
+
+                if (cleanValues.length === headers.length) {
+                    const book = {};
+                    headers.forEach((header, i) => {
+                        book[header] = cleanValues[i];
+                    });
+                    books.push({
+                        rank: book['Book Rank'],
+                        title: book['Book Title'],
+                        author: book['Book Author'],
+                        blurb: book['Book Blurb'],
+                        coverUrl: convertToOpenLibrary(book['Book Cover']),
+                        rating: book['Book Rating (Amazon AU)'],
+                        docId: book['Book Rank']
+                    });
+                }
+            });
+            return books;
+        };
+
+        /**
+         * Load user selections from localStorage
+         */
+        const loadFromLocalStorage = () => {
+            try {
+                const saved = localStorage.getItem('abc-books-tracker');
+                if (saved) {
+                    userSelections = JSON.parse(saved);
+                }
+            } catch (error) {
+                console.error('Error loading from localStorage:', error);
+            }
+        };
+
+        /**
+         * Save user selections to localStorage
+         */
+        const saveToLocalStorage = () => {
+            try {
+                localStorage.setItem('abc-books-tracker', JSON.stringify(userSelections));
+            } catch (error) {
+                console.error('Error saving to localStorage:', error);
+            }
+        };
+
+        /**
+         * Generates the visual star rating HTML
+         */
+        const getStarHtml = (rating) => {
+            const numRating = parseFloat(rating);
+            if (isNaN(numRating) || numRating === 0) {
+                return `<span class="text-xs text-gray-400">N/A</span>`;
+            }
+
+            const roundedRating = Math.round(numRating);
+            let visualStars = '';
+            
+            for (let i = 0; i < 5; i++) {
+                if (i < roundedRating) {
+                    visualStars += `<span class="text-yellow-500">★</span>`;
+                } else {
+                    visualStars += `<span class="text-gray-300">★</span>`;
+                }
+            }
+
+            return `
+                <div class="flex items-center space-x-1">
+                    <span class="text-sm font-semibold text-gray-800">${numRating.toFixed(1)}</span>
+                    <div class="text-lg leading-none">${visualStars}</div>
+                </div>
+            `;
+        };
+        
+        /**
+         * Renders the entire list of books to the DOM
+         */
+        const renderBooks = () => {
+            const listContainer = document.getElementById('book-list');
+            listContainer.innerHTML = '';
+
+            bookData.forEach(book => {
+                const selection = userSelections[book.docId] || { hasRead: false, wantsToRead: false };
+                const hasReadChecked = selection.hasRead ? 'checked' : '';
+                const wantsToReadChecked = selection.wantsToRead ? 'checked' : '';
+
+                const bookCard = document.createElement('div');
+                bookCard.className = 'bg-white p-5 rounded-xl shadow-lg hover:shadow-xl transition-shadow duration-300 flex flex-col md:flex-row space-y-4 md:space-y-0 md:space-x-5';
+                bookCard.innerHTML = `
+                    <div class="flex-shrink-0 flex justify-center md:block">
+                        <img src="${book.coverUrl}" alt="Cover of ${book.title}" class="book-cover rounded-md" onerror="this.onerror=null;this.src='https://placehold.co/80x120/E5E7EB/4B5563?text=No+Cover';" />
+                    </div>
+
+                    <div class="flex-grow">
+                        <h2 class="text-xl font-bold text-gray-800 flex items-center mb-1">
+                            <span class="text-2xl font-extrabold text-indigo-600 mr-2 w-8 text-left">${book.rank}.</span>
+                            ${book.title}
+                        </h2>
+                        <h3 class="text-sm font-medium text-indigo-500">${book.author}</h3>
+
+                        <div class="flex items-center mb-3">
+                            <span class="text-xs font-semibold text-gray-500 mr-2">Amazon AU Rating:</span>
+                            ${getStarHtml(book.rating)}
+                        </div>
+                        
+                        <p class="text-sm text-gray-600 mb-4 line-clamp-3">${book.blurb}</p>
+
+                        <div class="flex flex-col sm:flex-row gap-4">
+                            <div class="flex items-center">
+                                <input id="read-${book.docId}" type="checkbox" ${hasReadChecked}
+                                    class="h-5 w-5 text-green-600 border-gray-300 rounded focus:ring-green-500"
+                                    onchange="handleCheckboxChange('${book.docId}', 'hasRead', this.checked)">
+                                <label for="read-${book.docId}" class="ml-2 text-sm font-medium text-gray-700 select-none">I have read this.</label>
+                            </div>
+
+                            <div class="flex items-center">
+                                <input id="want-${book.docId}" type="checkbox" ${wantsToReadChecked}
+                                    class="h-5 w-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                                    onchange="handleCheckboxChange('${book.docId}', 'wantsToRead', this.checked)">
+                                <label for="want-${book.docId}" class="ml-2 text-sm font-medium text-gray-700 select-none">I want to read this.</label>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                listContainer.appendChild(bookCard);
+            });
+        };
+        
+        /**
+         * Updates the display counts
+         */
+        const updateTotals = () => {
+            let readCount = 0;
+            let wantsToReadCount = 0;
+
+            Object.values(userSelections).forEach(selection => {
+                if (selection.hasRead) readCount++;
+                if (selection.wantsToRead) wantsToReadCount++;
+            });
+
+            document.getElementById('read-count').textContent = readCount;
+            document.getElementById('wants-to-read-count').textContent = wantsToReadCount;
+        };
+
+        /**
+         * Handles the logic for sharing progress
+         */
+        window.shareProgress = () => {
+            const totalRead = Object.values(userSelections).filter(s => s.hasRead).length;
+            const totalToRead = Object.values(userSelections).filter(s => s.wantsToRead).length;
+
+            const readTitles = bookData
+                .filter(book => userSelections[book.docId]?.hasRead)
+                .map(book => book.title);
+
+            const wantsToReadTitles = bookData
+                .filter(book => userSelections[book.docId]?.wantsToRead)
+                .map(book => book.title);
+            
+            const summary = `📚 My ABC Top 100 Books Reading Tracker Score! 🏆
+
+✅ Total Books Read: ${totalRead}
+📖 Total Books I Want to Read: ${totalToRead}
+
+---
+
+Books I've Finished:
+${readTitles.length > 0 ? readTitles.map(title => `• ${title}`).join('\n') : 'None yet!'}
+
+---
+
+Books I Plan to Read:
+${wantsToReadTitles.length > 0 ? wantsToReadTitles.map(title => `• ${title}`).join('\n') : 'My list is empty! Time to add some.'}
+
+Check out the list and track your own progress!`;
+
+            document.getElementById('share-text-output').value = summary;
+            document.getElementById('share-modal').classList.remove('hidden');
+            document.getElementById('share-modal').classList.add('flex');
+        };
+
+        /**
+         * Copy to clipboard functionality
+         */
+        window.copyToClipboard = () => {
+            const textarea = document.getElementById('share-text-output');
+            textarea.select();
+            textarea.setSelectionRange(0, 99999);
+            
+            try {
+                document.execCommand('copy');
+                const btn = event.target;
+                const originalText = btn.textContent;
+                btn.textContent = 'Copied! ✓';
+                setTimeout(() => {
+                    btn.textContent = originalText;
+                }, 2000);
+            } catch (err) {
+                console.error('Could not copy text:', err);
+            }
+        };
+
+        /**
+         * Close modal
+         */
+        window.closeModal = () => {
+            document.getElementById('share-modal').classList.add('hidden');
+            document.getElementById('share-modal').classList.remove('flex');
+        };
+
+        /**
+         * Updates selections when checkbox is toggled
+         */
+        window.handleCheckboxChange = (rank, field, isChecked) => {
+            const selection = userSelections[rank] || { hasRead: false, wantsToRead: false };
+            selection[field] = isChecked;
+            userSelections[rank] = selection;
+            
+            saveToLocalStorage();
+            updateTotals();
+        };
+
+        /**
+         * Main initialization function
+         */
+        const initApp = () => {
+            try {
+                bookData = parseCSV(csvData);
+                if (bookData.length === 0) {
+                    console.error("Book data failed to load or parse.");
+                    document.getElementById('book-list').innerHTML = `<p class="text-center text-red-500">Error: Could not load book list data.</p>`;
+                    return;
+                }
+                
+                loadFromLocalStorage();
+                renderBooks();
+                updateTotals();
+                
+                console.log(`Loaded ${bookData.length} books successfully!`);
+            } catch (error) {
+                console.error("App initialization failed:", error);
+                document.getElementById('auth-status').textContent = "Initialization Failed. Check console for details.";
+            }
+        };
+
+        window.onload = initApp;
+    </script>
+</body>
+</html>
